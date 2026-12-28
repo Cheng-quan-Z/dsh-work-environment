@@ -3,7 +3,7 @@
 // subprocess provider and a temporary DSH_HOME, so real state is untouched.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -45,6 +45,8 @@ const subprocess = {
 
 const fsService = {
   async resolve(p) { return { p } },
+  async writeText(t,text) { await writeFile(t.p,text,'utf8') },
+  async readText(t) { return readFile(t.p,'utf8') },
   async listDir(t) {
     const entries = await readdir(t.p, { withFileTypes: true })
     return entries.map((e) => ({ name: e.name, type: e.isDirectory() ? 'directory' : 'file' }))
@@ -150,6 +152,13 @@ try {
   assert.equal(res.statusCode, 200)
   assert.ok(listing.entries.includes('home') && listing.entries.includes('tmp'))
   console.log('ok - WSL directory browser lists the real distribution root')
+  res.body = ''
+  res.headersSent = false
+  await routes.get('/work-environment/check').handler(req,res,{id:'local-user'})
+  const check=JSON.parse(res.body)
+  assert.equal(check.ok,true,JSON.stringify(check.checks))
+  assert.equal(check.checks.length,5)
+  console.log('ok - real bidirectional diagnostic')
   console.log('\nreal-wsl: all checks passed')
 } finally {
   await rm(home, { recursive: true, force: true })

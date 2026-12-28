@@ -16,12 +16,12 @@ import vm from 'node:vm'
 const BUNDLE_PATH = new URL('../lib/client.js', import.meta.url)
 
 /** Evaluate the real bundle with a fake `window` and return its captured registration. */
-async function loadBundle() {
+async function loadBundle(overrides = {}) {
   const code = await readFile(BUNDLE_PATH, 'utf8')
   const registrations = []
   const sandbox = {
     window: { __ModuleLoader__: { load: (registration) => registrations.push(registration) } },
-    console,
+    console, clearTimeout, setTimeout, ...overrides,
   }
   vm.runInNewContext(code, sandbox, { filename: 'client.js' })
   return registrations
@@ -180,4 +180,33 @@ assert.ok(
 console.log('ok - bundle registers a Cordis plugin with General-row + locale wiring')
 console.log('ok - the local/WSL chooser occupies all four workspace directory-flow holes')
 console.log('ok - the row renders its own localized title and loading state')
+// A restored conversation can mount before its host session is attached.
+{
+  const pending = []
+  let calls = 0
+  const [mod] = await loadBundle({
+    setTimeout(fn) { pending.push(fn) },
+    fetch: async () => ({ok: ++calls > 1, json: async () => calls === 1
+      ? {ok:false,code:'inactive',message:'Session unavailable'}
+      : {ok:true,environment:{mode:'local',source:'settings'},distros:['Ubuntu']}})
+  })
+  let result, dock
+  const react = createReact()
+  react.useEffect = fn => fn()
+  react.useState = () => [null, value => {result=value}]
+  mod.factory(makeRequire(react)).apply({
+    effect(){}, slots:{
+      inject(name,fn){if(name==='conversation.composer.dock')fn()},
+      register(options,component){dock=component}
+    }
+  })
+  dock({workSessionId:'restored',t:key=>key})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(pending.length,1)
+  pending.shift()()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(result.environment.mode,'local')
+  assert.equal(result.id,'restored')
+  console.log('ok - session chooser retries while a conversation is attaching')
+}
 console.log('\nclient: all checks passed')
