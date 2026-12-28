@@ -1,0 +1,10 @@
+# dsh-work-environment bundle patch.
+#
+# One Host row owns the durable work-environment state, the WSL probe, the
+# `wsl_bash` / `work_environment` tools, the environment guard, the WSL runtime
+# context, and the Web routes the General-settings row calls. Its `dsh.client`
+# declaration is picked up by the client-module scanner from this same Loader
+# entry, so the settings row arrives with the Host half.
+- insert:
+    - id: work-environment
+      name: '@dsh-external/dsh-work-environment'

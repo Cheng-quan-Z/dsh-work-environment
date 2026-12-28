@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Work environment: local computer or WSL">
+  <rect x="6" y="10" width="52" height="36" rx="6" fill="#247bbf"/>
+  <rect x="10" y="14" width="44" height="28" rx="3" fill="#0f2033"/>
+  <path d="M16 22l6 5-6 5" fill="none" stroke="#7fd1ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M26 32h10" fill="none" stroke="#7fd1ff" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M22 52h20l3 5H19l3-5z" fill="#1b4a73"/>
+  <circle cx="46" cy="46" r="9" fill="#0f2033" stroke="#7fd1ff" stroke-width="2"/>
+  <path d="M42 46l3 3 5-6" fill="none" stroke="#7fd1ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

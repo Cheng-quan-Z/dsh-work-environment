@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "工作环境",
+    "description": "在本地 Windows 电脑与 WSL 发行版之间选择 Agent 的工作环境；新建会话/添加工作区时可直接选择 WSL 文件夹，WSL 工作区里的命令在 WSL 内运行、文件可直接编辑。"
+  }
+}

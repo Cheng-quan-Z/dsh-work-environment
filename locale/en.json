@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Work Environment",
+    "description": "Choose the local Windows computer or a WSL distribution as the agent work environment; pick a WSL folder directly when starting a session or adding a workspace."
+  }
+}
