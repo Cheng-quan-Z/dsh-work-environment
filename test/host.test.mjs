@@ -3,10 +3,10 @@
  *
  * The harness fakes only the Cordis seams the plugin touches (Web routes, the
  * tool registry, the prompt registry, `ctx.subprocess`, `ctx.fs`,
- * `workspaceRegistry`, and `approval`) and drives the real `apply()` plus the
+ * and workspaceRegistry) and drives the real apply() plus the
  * real route handlers and tool bodies. That exercises activation, the guard
  * matrix, durable state, the WSL probe, the workspace record, and the
- * `work_environment` approval path without touching the live harness.
+ * read-only status tool without touching the live harness.
  *
  * Run: node test/host.test.mjs   (Node >= 20, from the package directory)
  */
@@ -243,11 +243,6 @@ const services = {
       workspaceDeletes.push(id)
     },
   },
-  approval: {
-    async request() {
-      return services.approvalOutcome ?? 'allowed-once'
-    },
-  },
   workingDirectory: {
     get(session) {
       return session?.header?.cwd
@@ -281,11 +276,7 @@ try {
   const localGuard = guards[0]
   const localAgent = { id: 'agent-local', session: { header: { cwd: 'C:\\work' } } }
   const wslAgent = { id: 'agent-wsl', session: { header: { cwd: '\\\\wsl.localhost\\Ubuntu\\home\\me\\proj' } } }
-  services.sessions = {get:id=>id==='s1'?wslAgent.session:undefined}
-  const select = mode=>callRoute(routes,'/work-environment/session',{method:'POST',body:{id:'s1',mode}})
-  assert.equal((await select('local')).json.environment.mode,'local')
-  assert.equal(localGuard({name:'pwsh',agent:wslAgent}),undefined)
-  assert.equal((await select('auto')).json.environment.mode,'wsl')
+  assert.equal(routes.has('/work-environment/session'), false)
   assert.match(String(localGuard({ name: 'wsl_bash', agent: localAgent })), /local Windows computer/, 'local mode denies wsl_bash')
   assert.equal(localGuard({ name: 'pwsh', agent: localAgent }), undefined, 'local mode allows pwsh')
   assert.equal(localGuard({ name: 'terminal_open', agent: localAgent }), undefined, 'local mode keeps the host terminal tools')
@@ -366,18 +357,24 @@ try {
   assert.equal(status.state.mode, 'wsl')
   assert.equal(status.tools.activeShell, 'wsl_bash')
   assert.equal(status.workspace.available, true)
-  services.approvalOutcome = 'rejected'
-  await assert.rejects(
-    () => environmentTool.execute({ action: 'use-local' }, { agent: { id: 'agent-1' }, callId: 'call-1', signal: undefined }),
-    /not approved/,
-    'a rejected approval does not change the environment',
-  )
-  services.approvalOutcome = 'allowed-once'
-  const switched = await environmentTool.execute(
-    { action: 'use-local' },
-    { agent: { id: 'agent-1' }, callId: 'call-2', signal: undefined },
-  )
-  assert.match(switched, /local Windows computer/)
+  for (const action of ['use-local','use-wsl']) {
+    await assert.rejects(() => environmentTool.execute({action}, {agent:localAgent}), /read-only/)
+  }
+  const inspect = async agent => JSON.parse(await environmentTool.execute({action:'status'}, {agent}))
+  const windows = await inspect(localAgent)
+  assert.equal(windows.tools.activeShell, 'pwsh')
+  assert.equal(windows.shellLanguage, 'PowerShell')
+  assert.equal(windows.shellCwd, localAgent.session.header.cwd)
+  assert.equal(localGuard({name:'pwsh',agent:localAgent}), undefined)
+  assert.match(localGuard({name:'wsl_bash',agent:localAgent}), /pwsh/)
+  const moving = {session:{header:{cwd:localAgent.session.header.cwd}}}
+  const savedGet = services.workingDirectory.get
+  services.workingDirectory.get = () => wslAgent.session.header.cwd
+  assert.equal((await inspect(moving)).shellLanguage, 'Bash')
+  assert.equal((await inspect(moving)).shellCwd, '/home/me/proj')
+  services.workingDirectory.get = savedGet
+  assert.equal((await inspect(moving)).tools.activeShell,'pwsh')
+  await callRoute(routes, '/work-environment/apply', {method:'POST',body:{mode:'local'}})
   const back = await callRoute(routes, '/work-environment/state')
   assert.equal(back.json.state.mode, 'local')
   assert.equal(back.json.workspace, undefined, 'the WSL workspace record is cleared')
@@ -386,23 +383,7 @@ try {
   assert.equal(sessionScoped.environment.mode, 'wsl', 'the status tool reports the calling session environment')
   assert.equal(sessionScoped.environment.source, 'session')
   assert.equal(sessionScoped.tools.activeShell, 'wsl_bash', 'a WSL workspace session is not told to use pwsh')
-  console.log('ok - the environment tool reads status and switches only with approval')
-
-  // ---- tool default path: no argument needed for an existing home directory ----
-  const defaulted = await environmentTool.execute(
-    { action: 'use-wsl' },
-    { agent: { id: 'agent-1' }, callId: 'call-defaults', signal: undefined },
-  )
-  assert.match(defaulted, /WSL \(Ubuntu\) · \/tmp/, 'the first detected distribution and its home directory are chosen before approval')
-  const defaultedState = await callRoute(routes, '/work-environment/state')
-  assert.equal(defaultedState.json.state.mode, 'wsl')
-  assert.equal(defaultedState.json.state.distro, 'Ubuntu')
-  assert.equal(defaultedState.json.state.linuxPath, '/tmp')
-  const backToLocal = await environmentTool.execute(
-    { action: 'use-local' },
-    { agent: wslAgent, callId: 'call-local-2', signal: undefined },
-  )
-  assert.match(backToLocal, /local Windows computer/)
+  console.log('ok - read-only status follows the current directory across Windows and WSL')
 
   // ---- a WSL workspace drives its own environment even when the default is local ----
   const perSession = await wslBash.execute(
